@@ -55,61 +55,19 @@ public enum RuntimeCatalog {
         return result
     }
 
-    /// Reads the releases page. Nothing about the user or the Mac is sent.
+    /// Remote runtime catalog fetching is disabled in hardened offline builds.
     public static func fetch(session: URLSession = .shared) async throws -> [RuntimeDownload] {
-        var request = URLRequest(url: feedURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("FineWine-Updater", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            if http.statusCode == 403 || http.statusCode == 429 { throw FineWineError(tr("update.err_rate_limited")) }
-            throw FineWineError(tr("update.err_feed_status", http.statusCode))
-        }
-        return downloads(from: try ReleaseInfo.list(fromJSON: data))
+        _ = session
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 
-    /// Installs a downloaded runtime archive into the Runtimes folder, as a runtime FineWine
-    /// manages. The archive is checked against its checksum first (when the release has one),
-    /// and what it unpacks to must be the runtime its name promised. A runtime already there
-    /// with that id is replaced.
+    /// Installing remote runtime archives is disabled in hardened offline builds.
+    /// Use local runtime folders via `RuntimeStore.addExternal(_:)` instead.
     @discardableResult
     public static func install(archive: URL, id: String, expectedSHA256: String?, into store: RuntimeStore,
                                log: (String) -> Void = { _ in }) throws -> WineRuntime {
-        guard RuntimeStore.isSafeIdentifier(id) else { throw FineWineError(tr("runtime_dl.err_bad_archive", archive.lastPathComponent)) }
-        try UpdateInstaller.verify(zip: archive, expectedSHA256: expectedSHA256, log: log)
-        let fm = FileManager.default
-        try store.paths.ensureDirectories()
-        // Unpacked beside its final place, so that putting it there is a rename.
-        let staging = store.paths.runtimes.appendingPathComponent(".downloading-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
-        log(tr("runtime_dl.log_unpacking"))
-        // bsdtar refuses absolute paths, ".." and extracting through links unless told otherwise.
-        let tar = Process()
-        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xJf", archive.path, "-C", staging.path]
-        let pipe = Pipe()
-        tar.standardOutput = pipe
-        tar.standardError = pipe
-        try tar.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        tar.waitUntilExit()
-        guard tar.terminationStatus == 0 else {
-            throw FineWineError(tr("runtime_dl.err_unpack", output.trimmingCharacters(in: .whitespacesAndNewlines)))
-        }
-        let unpacked = staging.appendingPathComponent(id, isDirectory: true)
-        guard let manifest = RuntimeStore.readManifest(in: unpacked), manifest.id == id else {
-            throw FineWineError(tr("runtime_dl.err_bad_archive", archive.lastPathComponent))
-        }
-        let destination = store.paths.runtimes.appendingPathComponent(id, isDirectory: true)
-        let problems = WineRuntime(manifest: manifest, root: unpacked, kind: .managed).problems()
-        guard problems.isEmpty else {
-            throw FineWineError(tr("error.runtime_unusable", manifest.name, problems.joined(separator: " ")))
-        }
-        if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-        try fm.moveItem(at: unpacked, to: destination)
-        log(tr("runtime_dl.log_installed", manifest.name))
-        return WineRuntime(manifest: manifest, root: destination, kind: .managed)
+        _ = (archive, id, expectedSHA256, store, log)
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 }
 
@@ -160,19 +118,9 @@ public extension WineRuntime {
 }
 
 public enum RuntimeUpgrade {
-    /// The runtime to offer a prefix at a program's start: the built-in one, when the prefix
-    /// uses an older FineWine runtime and has not asked never to be asked. A prefix whose runtime
-    /// is gone already runs on the built-in one; a prefix on another Wine, or on a newer
-    /// runtime than the app's, is left alone.
+    /// Automatic runtime upgrade prompts are disabled in hardened builds; switch runtimes manually in Prefix Settings.
     public static func offer(for prefix: PrefixMetadata, among runtimes: [WineRuntime]) -> WineRuntime? {
-        guard !prefix.neverAskToUpgradeRuntime,
-              let builtIn = runtimes.first(where: { $0.kind == .bundled }), builtIn.isUsable,
-              let id = prefix.runtimeID, id != builtIn.id,
-              let current = runtimes.first(where: { $0.id == id }),
-              current.isFineWineBuild, builtIn.isFineWineBuild,
-              let currentDate = current.buildDate, let builtInDate = builtIn.buildDate,
-              currentDate < builtInDate
-        else { return nil }
-        return builtIn
+        _ = (prefix, runtimes)
+        return nil
     }
 }

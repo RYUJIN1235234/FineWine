@@ -100,16 +100,10 @@ public enum DiscordApplicationCatalog {
         return result
     }
 
-    /// Downloads Discord's detectable applications list.
+    /// Downloading Discord's detectable applications list is disabled in hardened offline builds.
     public static func fetch(session: URLSession = .shared) async throws -> [DiscordApplication] {
-        var request = URLRequest(url: detectableURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("FineWine", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw FineWineError("Discord returned HTTP \(http.statusCode).")
-        }
-        return try decodeDetectableJSON(data)
+        _ = session
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 
     /// Reads the cached application list from disk, or returns nil if missing or unreadable.

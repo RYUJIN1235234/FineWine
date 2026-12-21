@@ -88,7 +88,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="finewine-app/build/FineWine.app"
+          APP="finewine-app/build/EndfieldFineWine.app"
           PLIST="$APP/Contents/Info.plist"
           fail(){ echo "::error::$*"; exit 1; }
           plutil -lint "$PLIST"
@@ -97,8 +97,8 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/FineWine" | grep -qw arm64 || fail "the executable is not arm64"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$PLIST")" = "true" ] \
             || fail "LSUIElement is not set: the app would not be a menu bar app"
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$PLIST")" = "finewine" ] \
-            || fail "the finewine:// scheme is not registered: shortcut apps would do nothing"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$PLIST")" = "endfield-finewine" ] \
+            || fail "the endfield-finewine:// scheme is not registered: shortcut apps would do nothing"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes:0:LSItemContentTypes' "$PLIST" \
             | grep -q 'com.microsoft.windows-executable' || fail ".exe is not a declared document type"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes:0:LSHandlerRank' "$PLIST")" = "Alternate" ] \
@@ -118,14 +118,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' finewine-app/build/FineWine.app/Contents/Info.plist)"
+          VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' finewine-app/build/EndfieldFineWine.app/Contents/Info.plist)"
           echo "APP_VER=$VER" >> "$GITHUB_ENV"
-          ditto -c -k --keepParent finewine-app/build/FineWine.app "dist/finewine-$VER-$SHORT_SHA.zip"
+          ditto -c -k --keepParent finewine-app/build/EndfieldFineWine.app "dist/endfield-finewine-$VER-$SHORT_SHA.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: finewine-app
-          path: dist/finewine-${{ env.APP_VER }}-${{ env.SHORT_SHA }}.zip
+          path: dist/endfield-finewine-${{ env.APP_VER }}-${{ env.SHORT_SHA }}.zip
           retention-days: 14
           if-no-files-found: error
 

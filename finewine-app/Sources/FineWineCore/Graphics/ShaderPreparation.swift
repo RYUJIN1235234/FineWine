@@ -20,7 +20,8 @@ public enum ShaderPreparation {
     nonisolated(unsafe) public static var defaults: UserDefaults = .standard
 
     public static var prepares: Bool { defaults.bool(forKey: prepareKey) }
-    public static var syncs: Bool { defaults.bool(forKey: iCloudKey) }
+    /// iCloud Drive shader list sync is disabled in hardened offline builds.
+    public static var syncs: Bool { false }
     /// Whether KosmicKrisp writes the lists: either switch needs them.
     public static var records: Bool { prepares || syncs }
 
@@ -386,12 +387,10 @@ public struct ShaderListSync {
     public let cloudRoot: URL
     public init(cloudRoot: URL) { self.cloudRoot = cloudRoot }
 
-    /// `~/Library/Mobile Documents/com~apple~CloudDocs/FineWine/Shader Lists`, when iCloud Drive is on.
+    /// iCloud Drive shader sync is disabled in hardened offline builds.
     public static func defaultCloudRoot(fileManager: FileManager = .default) -> URL? {
-        let drive = fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
-        guard fileManager.fileExists(atPath: drive.path) else { return nil }
-        return drive.appendingPathComponent("FineWine/Shader Lists", isDirectory: true)
+        _ = fileManager
+        return nil
     }
 
     /// The folder a game's lists are shared in: its Steam app id when it has one, else the

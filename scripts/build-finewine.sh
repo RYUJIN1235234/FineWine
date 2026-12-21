@@ -176,4 +176,4 @@ fi
 
 log "Built in $(( ($(date +%s) - started) / 60 )) min"
 [ "$TARGET" = "app" ]     || echo "  $REPO/build/finewine-runtime   (add it in FineWine: Settings > Add Runtime…)"
-[ "$TARGET" = "runtime" ] || echo "  $REPO/finewine-app/build/FineWine.app"
+[ "$TARGET" = "runtime" ] || echo "  $REPO/finewine-app/build/EndfieldFineWine.app"

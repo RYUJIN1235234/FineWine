@@ -53,8 +53,8 @@ public enum PrefixPlace: Hashable, Sendable {
 /// list of drives is `<FineWine>/prefix-drives.json`; each drive also carries a note in its
 /// `FineWine` folder, so a drive moved from another Mac is recognised.
 public struct PrefixDriveStore: Sendable {
-    /// The folder FineWine owns on a drive, and the prefixes folder inside it.
-    public static let folderName = "FineWine"
+    /// The folder EndfieldFineWine owns on a drive, and the prefixes folder inside it.
+    public static let folderName = "EndfieldFineWine"
     public static let prefixesName = "Prefixes"
     static let markerName = ".finewine-drive.json"
 

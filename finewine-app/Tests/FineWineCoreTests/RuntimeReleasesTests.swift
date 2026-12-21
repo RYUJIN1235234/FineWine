@@ -54,27 +54,23 @@ final class RuntimeReleasesTests: XCTestCase {
         return out
     }
 
-    func testADownloadedArchiveIsInstalledAsAManagedRuntime() throws {
+    func testRemoteRuntimeCatalogFetchAndInstallAreDisabled() async throws {
+        do {
+            _ = try await RuntimeCatalog.fetch()
+            XCTFail("RuntimeCatalog.fetch() must be disabled in hardened builds")
+        } catch let error as FineWineError {
+            XCTAssertEqual(error.message, UpdateChecker.hardenedBuildDisabledMessage)
+        }
+
         let sandbox = Sandbox()
         let id = "finewine-11.21-3.3.0"
         let built = sandbox.makeRuntime(manifest: manifest(id, built: "2026-11-30T12:00:00Z"))
         let file = try archive(of: built, as: id, in: sandbox)
         let store = RuntimeStore(paths: sandbox.paths, bundledRoot: nil)
-
-        XCTAssertThrowsError(try RuntimeCatalog.install(archive: file, id: id, expectedSHA256: String(repeating: "0", count: 64), into: store),
-                             "a wrong checksum is refused")
         let sum = try UpdateInstaller.sha256(of: file)
-        let installed = try RuntimeCatalog.install(archive: file, id: id, expectedSHA256: sum, into: store)
-        XCTAssertEqual(installed.kind, .managed)
-        XCTAssertEqual(installed.folder, sandbox.paths.runtimes.appendingPathComponent(id, isDirectory: true))
-        XCTAssertTrue(installed.isUsable)
-        XCTAssertEqual(store.list().map(\.id), [id])
-        // Nothing is left of the unpacking.
-        let leftovers = try FileManager.default.contentsOfDirectory(atPath: sandbox.paths.runtimes.path).filter { $0.hasPrefix(".") }
-        XCTAssertEqual(leftovers, [])
 
-        // An archive whose folder is another runtime than its name says is refused.
-        XCTAssertThrowsError(try RuntimeCatalog.install(archive: file, id: "finewine-12.0-3.4.0", expectedSHA256: nil, into: store))
+        XCTAssertThrowsError(try RuntimeCatalog.install(archive: file, id: id, expectedSHA256: sum, into: store))
+        XCTAssertEqual(store.list(), [])
     }
 
     private func app(_ name: String, runtime id: String?, in sandbox: Sandbox) -> URL {
@@ -132,7 +128,7 @@ final class RuntimeReleasesTests: XCTestCase {
             return m
         }
 
-        XCTAssertEqual(RuntimeUpgrade.offer(for: metadata(older.id), among: runtimes)?.id, builtIn.id)
+        XCTAssertNil(RuntimeUpgrade.offer(for: metadata(older.id), among: runtimes), "disabled in hardened build")
         XCTAssertNil(RuntimeUpgrade.offer(for: metadata(older.id, neverAsk: true), among: runtimes), "don't ask again")
         XCTAssertNil(RuntimeUpgrade.offer(for: metadata(builtIn.id), among: runtimes), "already on it")
         XCTAssertNil(RuntimeUpgrade.offer(for: metadata(newer.id), among: runtimes), "a newer runtime than the app's")
@@ -145,7 +141,7 @@ final class RuntimeReleasesTests: XCTestCase {
         let undated = runtime("finewine-11.21-1", built: nil, .managed)
         let file = undated.folder.appendingPathComponent(RuntimeStore.manifestName)
         try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: file.path)
-        XCTAssertEqual(RuntimeUpgrade.offer(for: metadata(undated.id), among: [builtIn, undated])?.id, builtIn.id)
+        XCTAssertNil(RuntimeUpgrade.offer(for: metadata(undated.id), among: [builtIn, undated]), "disabled in hardened build")
     }
 
     func testDontAskAgainIsKeptWithThePrefix() throws {

@@ -212,24 +212,18 @@ public enum UpdateChecker {
         return nil
     }
 
-    /// Fetches the releases from GitHub. Nothing about the user or the Mac is sent.
+    /// Hardened offline builds disable all upstream update checks, downloads, and self-replacement.
+    public static let hardenedBuildDisabledMessage = "Disabled in hardened build"
+
+    /// Fetches the releases from GitHub. Disabled in hardened offline builds.
     public static func fetchReleases(session: URLSession = .shared) async throws -> [ReleaseInfo] {
-        var request = URLRequest(url: feedURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("FineWine-Updater", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            if http.statusCode == 403 || http.statusCode == 429 { throw FineWineError(tr("update.err_rate_limited")) }
-            throw FineWineError(tr("update.err_feed_status", http.statusCode))
-        }
-        return try ReleaseInfo.list(fromJSON: data)
+        _ = session
+        throw FineWineError(hardenedBuildDisabledMessage)
     }
 
     public static func fetchText(_ url: URL, session: URLSession = .shared) async throws -> String {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("FineWine-Updater", forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await session.data(for: request)
-        return String(decoding: data, as: UTF8.self)
+        _ = (url, session)
+        throw FineWineError(hardenedBuildDisabledMessage)
     }
 }
 
@@ -249,20 +243,10 @@ public final class UpdateDownload: NSObject, URLSessionDownloadDelegate, @unchec
         self.onProgress = onProgress
     }
 
-    /// Downloads `url` to the destination and returns it.
+    /// Downloads `url` to the destination and returns it. Disabled in hardened offline builds.
     public func run(_ url: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 60
-            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-            self.session = session
-            var request = URLRequest(url: url)
-            request.setValue("FineWine-Updater", forHTTPHeaderField: "User-Agent")
-            let task = session.downloadTask(with: request)
-            self.task = task
-            task.resume()
-        }
+        _ = url
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 
     public func cancel() { task?.cancel() }
@@ -302,7 +286,7 @@ public final class UpdateDownload: NSObject, URLSessionDownloadDelegate, @unchec
 
 /// Puts a downloaded FineWine.app in place of the running one.
 public enum UpdateInstaller {
-    public static let bundleIdentifier = "io.github.stoicswe.FineWine"
+    public static let bundleIdentifier = "local.endfield.FineWine"
 
     /// The SHA-256 of a file, read in pieces (the zip is over 150 MB).
     public static func sha256(of file: URL) throws -> String {
@@ -317,11 +301,11 @@ public enum UpdateInstaller {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Checks the zip against the release's checksum, when the release has one for it.
+    /// Checks the zip against the expected checksum (fail-closed when checksum is missing).
     public static func verify(zip: URL, expectedSHA256: String?, log: (String) -> Void) throws {
-        guard let expectedSHA256 else {
+        guard let expectedSHA256, !expectedSHA256.isEmpty else {
             log(tr("update.log_no_checksum"))
-            return
+            throw FineWineError(tr("update.err_checksum", zip.lastPathComponent))
         }
         let actual = try sha256(of: zip)
         guard actual == expectedSHA256.lowercased() else {
@@ -330,53 +314,10 @@ public enum UpdateInstaller {
         log(tr("update.log_checksum_ok", String(actual.prefix(16))))
     }
 
-    private static func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    /// Unpacks the zip into `folder` and returns the FineWine.app inside, after checking that it
-    /// is FineWine, that its signature is whole, and that this macOS can run it.
+    /// Unpacking downloaded app archives is disabled in hardened offline builds.
     public static func unpack(zip: URL, into folder: URL, log: (String) -> Void) throws -> URL {
-        let fm = FileManager.default
-        try? fm.removeItem(at: folder)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        log(tr("update.log_unpacking"))
-        // ditto keeps the code signature and the symbolic links inside the bundle intact
-        let unzip = try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
-        guard unzip.status == 0 else { throw FineWineError(tr("update.err_unpack", unzip.output)) }
-
-        let found = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?
-            .first { $0.pathExtension == "app" }
-        guard let app = found, let bundle = Bundle(url: app) else { throw FineWineError(tr("update.err_no_app")) }
-        guard bundle.bundleIdentifier == bundleIdentifier else {
-            throw FineWineError(tr("update.err_wrong_app", bundle.bundleIdentifier ?? "?"))
-        }
-        if let minimum = bundle.infoDictionary?["LSMinimumSystemVersion"] as? String {
-            let parts = minimum.split(separator: ".").compactMap { Int($0) }
-            let needed = OperatingSystemVersion(majorVersion: parts.first ?? 0, minorVersion: parts.count > 1 ? parts[1] : 0,
-                                                patchVersion: parts.count > 2 ? parts[2] : 0)
-            guard ProcessInfo.processInfo.isOperatingSystemAtLeast(needed) else {
-                throw FineWineError(tr("update.err_needs_macos", minimum))
-            }
-        }
-        log(tr("update.log_checking_signature"))
-        let sign = try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
-        guard sign.status == 0 else { throw FineWineError(signatureErrorMessage(codesignOutput: sign.output)) }
-        // It came from FineWine's own download, not through a browser: nothing to be asked about.
-        _ = try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
-        let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let commit = (bundle.infoDictionary?["FineWineCommit"] as? String).map { String($0.prefix(8)) } ?? ""
-        log(tr("update.log_unpacked", commit.isEmpty ? version : "\(version) (\(commit))"))
-        return app
+        _ = (zip, folder, log)
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 
     /// Formats a `codesign --verify` failure, adding a hint when security or antivirus software
@@ -392,41 +333,15 @@ public enum UpdateInstaller {
         return tr("update.err_signature", codesignOutput)
     }
 
-    /// Puts `newApp` where `installed` is. The old app is moved aside first and put back if the
-    /// new one cannot be moved in; when all went well it goes to the Trash.
+    /// Self-replacement is disabled in hardened offline builds.
     public static func replace(installed: URL, with newApp: URL, log: (String) -> Void) throws {
-        let fm = FileManager.default
-        let parent = installed.deletingLastPathComponent()
-        guard fm.isWritableFile(atPath: parent.path) else {
-            throw FineWineError(tr("update.err_not_writable", parent.path))
-        }
-        let aside = parent.appendingPathComponent(".FineWine-previous-\(ProcessInfo.processInfo.processIdentifier).app")
-        try? fm.removeItem(at: aside)
-        log(tr("update.log_replacing", installed.path))
-        try fm.moveItem(at: installed, to: aside)
-        do {
-            // A move within one volume is a rename; from another volume it is a copy.
-            if (try? fm.moveItem(at: newApp, to: installed)) == nil {
-                try fm.copyItem(at: newApp, to: installed)
-            }
-        } catch {
-            try? fm.removeItem(at: installed)
-            try? fm.moveItem(at: aside, to: installed)
-            throw FineWineError(tr("update.err_replace", error.localizedDescription))
-        }
-        if (try? fm.trashItem(at: aside, resultingItemURL: nil)) == nil { try? fm.removeItem(at: aside) }
-        log(tr("update.log_replaced"))
+        _ = (installed, newApp, log)
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 
-    /// Starts `app` once the process `pid` has ended, from a process of its own.
+    /// Relaunching after self-replacement is disabled in hardened offline builds.
     public static func relaunch(_ app: URL, afterExitOf pid: Int32) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "while /bin/kill -0 \"$0\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$1\"",
-                             String(pid), app.path]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        _ = (app, pid)
+        throw FineWineError(UpdateChecker.hardenedBuildDisabledMessage)
     }
 }

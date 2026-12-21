@@ -26,7 +26,7 @@ struct FineWineApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("FineWine", id: "main") {
+        Window("EndfieldFineWine", id: "main") {
             MainWindow()
                 .environmentObject(model)
                 .environmentObject(l10n)
@@ -46,20 +46,6 @@ struct FineWineApp: App {
         .commands {
             FineWineCommands()
         }
-
-        // An update of FineWine itself: what is new, and the download and installation.
-        Window(l10n.tr("update.window_title"), id: "update") {
-            UpdateWindow()
-                .environmentObject(model)
-                .environmentObject(l10n)
-                .environment(\.layoutDirection, l10n.layoutDirection)
-                .environment(\.locale, Locale(identifier: l10n.activeLanguageCode))
-                .tint(Look.accent)
-        }
-        .defaultSize(width: 640, height: 560)
-        .windowResizability(.contentMinSize)
-        .handlesExternalEvents(matching: [])
-        .commandsRemoved()
 
         Window(CrossOverTool.bottleSettings.title, id: "bottle-settings") {
             CrossOverToolsView(tool: .bottleSettings).tint(Look.accent)
@@ -125,8 +111,15 @@ struct ShellActions {
     let find: () -> Void
 }
 
+private struct ShellActionsKey: FocusedValueKey {
+    typealias Value = ShellActions
+}
+
 extension FocusedValues {
-    @Entry var shellActions: ShellActions?
+    var shellActions: ShellActions? {
+        get { self[ShellActionsKey.self] }
+        set { self[ShellActionsKey.self] = newValue }
+    }
 }
 
 /// FineWine's menus, arranged as Mac apps arrange theirs: making things in File, Find in Edit,
@@ -143,12 +136,6 @@ struct FineWineCommands: Commands {
     private var idle: Bool { prefix.map { model.busy[$0.id] == nil } ?? false }
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
-            Button(l10n.tr("update.check_menu")) {
-                Task { await UpdateModel.shared.check(manual: true) }
-            }
-        }
-
         // File
         CommandGroup(replacing: .newItem) {
             Button(l10n.tr("shell.add_prefix") + "…") { shell?.newPrefix() }
@@ -302,17 +289,13 @@ struct MenuBarLabel: View {
 
     var body: some View {
         icon
-            .accessibilityLabel("FineWine")
+            .accessibilityLabel("EndfieldFineWine")
             .onAppear {
                 model.openMainWindow = {
                     openWindow(id: "main")
                     NSApp.activate()
                 }
-                UpdateModel.shared.openUpdateWindow = {
-                    openWindow(id: "update")
-                    NSApp.activate()
-                }
-                UpdateModel.shared.start()
+                // Automatic update checks and self-replacement are disabled in hardened builds.
                 // First run: nothing to launch yet, so start in the manager. Not when FineWine was
                 // started to open a file, though: that file is about to get a prefix by itself,
                 // and the manager would only be in the way. The check waits a moment because the

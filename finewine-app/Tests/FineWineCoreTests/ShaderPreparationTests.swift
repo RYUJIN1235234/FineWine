@@ -88,8 +88,12 @@ final class ShaderPreparationTests: XCTestCase {
         defer { ShaderPreparation.defaults = saved }
         XCTAssertFalse(ShaderPreparation.records, "off until the user turns it on")
         suite.set(true, forKey: ShaderPreparation.iCloudKey)
-        XCTAssertTrue(ShaderPreparation.records, "either switch records")
-        XCTAssertFalse(ShaderPreparation.prepares)
+        XCTAssertFalse(ShaderPreparation.syncs, "iCloud sync is disabled in hardened builds")
+        XCTAssertNil(ShaderListSync.defaultCloudRoot(), "iCloud cloud root is disabled in hardened builds")
+        XCTAssertFalse(ShaderPreparation.records, "iCloud switch alone must not enable recording")
+        suite.set(true, forKey: ShaderPreparation.prepareKey)
+        XCTAssertTrue(ShaderPreparation.prepares)
+        XCTAssertTrue(ShaderPreparation.records)
     }
 
     func testThePreparerShowsMetalTheGamesPathLengths() {

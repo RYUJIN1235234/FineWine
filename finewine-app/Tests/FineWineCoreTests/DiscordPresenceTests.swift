@@ -209,4 +209,15 @@ final class DiscordPresenceTests: XCTestCase {
         ]
         XCTAssertEqual(RunningPrograms.executableNames(commands: commands), ["endfield.exe"])
     }
+
+    func testDiscordCatalogFetchIsDisabledInHardenedBuild() async {
+        do {
+            _ = try await DiscordApplicationCatalog.fetch()
+            XCTFail("DiscordApplicationCatalog.fetch() must be disabled in hardened builds")
+        } catch let error as FineWineError {
+            XCTAssertEqual(error.message, UpdateChecker.hardenedBuildDisabledMessage)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
 }

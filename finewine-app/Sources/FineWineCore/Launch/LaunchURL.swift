@@ -8,7 +8,7 @@ public enum LaunchURL: Equatable, Sendable {
     /// (`programs`, `configuration`, `tools`, `details`).
     case show(prefix: UUID, section: String? = nil)
 
-    public static let scheme = "finewine"
+    public static let scheme = "endfield-finewine"
 
     public init?(url: URL) {
         guard url.scheme?.lowercased() == Self.scheme,

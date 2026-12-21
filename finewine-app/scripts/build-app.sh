@@ -23,9 +23,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"          # finewine-app/
-APP_NAME="FineWine"
+APP_NAME="EndfieldFineWine"
 EXE="FineWine"
-BUNDLE_ID="io.github.stoicswe.FineWine"
+BUNDLE_ID="local.endfield.FineWine"
 VERSION="${VERSION:-0.1.0}"
 # What the app's update check compares releases with (UpdateChecker in FineWineCore): a
 # release is newer when it was published after this build was made and is not this commit.
@@ -162,7 +162,7 @@ $ICON_PLIST
 			<string>$BUNDLE_ID.launch</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>finewine</string>
+				<string>endfield-finewine</string>
 			</array>
 		</dict>
 	</array>

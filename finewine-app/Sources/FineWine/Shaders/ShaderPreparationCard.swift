@@ -19,11 +19,11 @@ struct ShaderPreparationCard: View {
             }
             .onChange(of: prepares) { _, on in if !on { scheduler.stop() } }
             Divider()
-            Toggle(isOn: $syncs) {
+            Toggle(isOn: .constant(false)) {
                 Text(l10n.tr("shaderprep.icloud_title"))
-                Text(iCloudAvailable ? l10n.tr("shaderprep.icloud_desc") : l10n.tr("shaderprep.icloud_unavailable"))
+                Text("Disabled in hardened offline build.")
             }
-            .disabled(!iCloudAvailable && !syncs)
+            .disabled(true)
             if !scheduler.status.isEmpty {
                 Label(scheduler.status, systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary)

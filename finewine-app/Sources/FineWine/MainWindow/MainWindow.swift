@@ -946,8 +946,6 @@ struct SettingsView: View {
                                 if runtime.id != model.runtimes.last?.id { Divider() }
                             }
                             Divider()
-                            RuntimeDownloadsSection()
-                            Divider()
                             HStack(spacing: 8) {
                                 Button(l10n.tr("runtime_regen.action_btn")) {
                                     showingRegenerateRuntime = true
@@ -970,39 +968,12 @@ struct SettingsView: View {
                         SteamCard()
                     case .discord:
                         Card(title: l10n.tr("settings.discord_card"), symbol: "bubble.left.and.bubble.right",
-                             footnote: l10n.tr("settings.discord_footnote")) {
-                            Toggle(isOn: Binding(get: { model.showsDiscordPresence }, set: { model.showsDiscordPresence = $0 })) {
+                             footnote: "Discord Rich Presence and external Discord catalog requests are disabled in this hardened offline build.") {
+                            Toggle(isOn: .constant(false)) {
                                 Text(l10n.tr("settings.discord_toggle_title"))
                                 Text(l10n.tr("settings.discord_toggle_desc"))
                             }
-                            Divider()
-                            Toggle(isOn: Binding(get: { model.automaticDiscordApplicationID }, set: { model.automaticDiscordApplicationID = $0 })) {
-                                Text(l10n.tr("settings.discord_auto_title"))
-                                Text(l10n.tr("settings.discord_auto_desc"))
-                            }
-                            Divider()
-                            Row(label: l10n.tr("settings.discord_app_id"), detail: discordStatus) {
-                                if model.automaticDiscordApplicationID {
-                                    Pill(text: l10n.tr("settings.discord_auto_badge"), symbol: "sparkles", tint: Look.accent)
-                                } else {
-                                    HStack(spacing: 8) {
-                                        TextField(l10n.tr("settings.discord_app_id_placeholder"),
-                                                  text: Binding(get: { model.customDiscordApplicationID },
-                                                                set: { model.customDiscordApplicationID = $0 }))
-                                            .textFieldStyle(.roundedBorder)
-                                            .frame(width: 180)
-                                            .labelsHidden()
-                                        Button(l10n.tr("settings.discord_choose_btn")) {
-                                            showingDiscordAppPicker = true
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .onAppear {
-                            if !model.customDiscordApplicationID.isEmpty || model.automaticDiscordApplicationID {
-                                model.ensureDiscordApplicationsLoaded()
-                            }
+                            .disabled(true)
                         }
                     case .support:
                         Card(title: l10n.tr("settings.support_card"), symbol: "heart",

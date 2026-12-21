@@ -658,13 +658,13 @@ final class AppModel: ObservableObject {
     private static let discordApplicationKey = "DiscordApplicationID"
     private static let discordAutoApplicationKey = "DiscordAutoApplicationID"
 
-    /// Whether the game being played is shown as the user's Discord activity. Off until the
-    /// user turns it on: it tells other people what they are doing.
+    /// Discord Rich Presence is permanently disabled in hardened offline builds.
     var showsDiscordPresence: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.discordEnabledKey) }
+        get { false }
         set {
+            _ = newValue
             objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: Self.discordEnabledKey)
+            UserDefaults.standard.set(false, forKey: Self.discordEnabledKey)
             refreshDiscord()
         }
     }
@@ -672,14 +672,13 @@ final class AppModel: ObservableObject {
     /// FineWine's own Discord application (its name and icon are what Discord shows).
     static let builtInDiscordApplicationID = "1572416361274015815"
 
-    /// Whether FineWine automatically picks a game's Discord Application ID from Discord's
-    /// detectable-applications catalog based on what is currently playing.
+    /// Automatic Discord catalog matching is permanently disabled in hardened offline builds.
     var automaticDiscordApplicationID: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.discordAutoApplicationKey) }
+        get { false }
         set {
+            _ = newValue
             objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: Self.discordAutoApplicationKey)
-            if newValue { ensureDiscordApplicationsLoaded() }
+            UserDefaults.standard.set(false, forKey: Self.discordAutoApplicationKey)
             refreshDiscord()
         }
     }
@@ -706,44 +705,11 @@ final class AppModel: ObservableObject {
         DiscordApplicationCatalog.application(id: customDiscordApplicationID, in: discordApplications)?.name
     }
 
-    /// Loads Discord's detectable applications from disk cache and refreshes from Discord when
-    /// missing, stale, or explicitly requested.
+    /// Fetching Discord's detectable applications catalog is disabled in hardened offline builds (no-op).
     func ensureDiscordApplicationsLoaded(forceRefresh: Bool = false) {
-        let cacheURL = service.paths.discordApplicationsCache
-        if !discordCatalogLoadedFromCache {
-            discordCatalogLoadedFromCache = true
-            if let cached = DiscordApplicationCatalog.loadCache(from: cacheURL) {
-                discordApplications = cached.applications
-                discordCatalogFetchedAt = cached.fetchedAt
-            }
-        }
-        let isStale = discordCatalogFetchedAt.map {
-            Date().timeIntervalSince($0) > DiscordApplicationCatalog.cacheLifetime
-        } ?? true
-        guard forceRefresh || discordApplications.isEmpty || isStale else { return }
-        guard discordCatalogTask == nil else { return }
-
-        isLoadingDiscordApplications = true
+        _ = forceRefresh
+        isLoadingDiscordApplications = false
         discordApplicationsError = nil
-        discordCatalogTask = Task { @MainActor in
-            defer {
-                isLoadingDiscordApplications = false
-                discordCatalogTask = nil
-            }
-            do {
-                let apps = try await Task.detached(priority: .utility) {
-                    let fetched = try await DiscordApplicationCatalog.fetch()
-                    try? DiscordApplicationCatalog.saveCache(fetched, to: cacheURL)
-                    return fetched
-                }.value
-                discordApplications = apps
-                discordCatalogFetchedAt = Date()
-                discordApplicationsError = nil
-                if automaticDiscordApplicationID { refreshDiscord() }
-            } catch {
-                discordApplicationsError = error.localizedDescription
-            }
-        }
     }
 
     /// A program was started from FineWine: it is what is being played in its prefix until
@@ -1130,30 +1096,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Asks, before a program starts, whether a prefix on an older FineWine runtime (one kept
-    /// from an earlier FineWine, or one downloaded from an older release) should move to the
-    /// runtime inside the app (`RuntimeUpgrade`). "Don't ask again" is kept for that prefix only
-    /// (`PrefixMetadata.neverAskToUpgradeRuntime`). Not asked while the prefix runs programs:
-    /// its runtime cannot change then. Returns the prefix as it is afterwards.
+    /// Automatic runtime upgrade prompts are disabled in hardened builds; switch runtimes manually in Prefix Settings.
     func offerRuntimeUpgrade(for prefix: Prefix) async -> Prefix {
-        guard (running[prefix.id] ?? []).isEmpty,
-              let newer = RuntimeUpgrade.offer(for: prefix.metadata, among: runtimes),
-              let current = runtime(for: prefix) else { return prefix }
-        let alert = NSAlert()
-        alert.messageText = tr("runtime_upgrade.title", prefix.name)
-        alert.informativeText = tr("runtime_upgrade.message", current.name, newer.name)
-        alert.addButton(withTitle: tr("runtime_upgrade.upgrade"))
-        alert.addButton(withTitle: tr("runtime_upgrade.keep"))
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = tr("runtime_upgrade.dont_ask")
-        NSApp.activate()
-        let upgrade = alert.runModal() == .alertFirstButtonReturn
-        let neverAsk = alert.suppressionButton?.state == .on
-        if upgrade {
-            await apply(prefix.metadata.settings, runtimeID: newer.id, profileID: prefix.metadata.profileID, to: prefix)
-        }
-        if neverAsk { setAsksToUpgradeRuntime(false, for: self.prefix(prefix.id) ?? prefix) }
-        return self.prefix(prefix.id) ?? prefix
+        return prefix
     }
 
     /// Whether FineWine offers this prefix a newer runtime at a program's start.

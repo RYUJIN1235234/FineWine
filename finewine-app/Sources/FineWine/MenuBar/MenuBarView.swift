@@ -25,7 +25,6 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            UpdateBanner()
             if let name = model.settingUpPrefixName {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
@@ -147,7 +146,7 @@ struct MenuBarView: View {
             Image(systemName: "wineglass.fill")
                 .font(.title3)
                 .foregroundStyle(Look.accent)
-            Text("FineWine").font(.headline)
+            Text("EndfieldFineWine").font(.headline)
             Spacer()
             if model.runningCount > 0 {
                 Pill(text: l10n.tr("app.running_count", model.runningCount), symbol: "play.fill", tint: .green)
@@ -402,33 +401,4 @@ private struct MenuPrefixCard: View {
 private struct ListHeightKey: PreferenceKey {
     static let defaultValue: Double = 0
     static func reduce(value: inout Double, nextValue: () -> Double) { value = max(value, nextValue()) }
-}
-
-
-/// A line in the menu bar panel while an update is waiting to be installed.
-private struct UpdateBanner: View {
-    @ObservedObject private var updates = UpdateModel.shared
-    @ObservedObject private var l10n = LanguageManager.shared
-
-    var body: some View {
-        if updates.phase == .available, let offer = updates.offer {
-            Button {
-                updates.openUpdateWindow()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Look.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(l10n.tr("update.banner_title")).font(.callout.weight(.semibold))
-                        Text(offer.release.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .glassCard(padding: 12)
-        }
-    }
 }

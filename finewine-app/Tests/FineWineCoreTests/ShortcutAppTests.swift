@@ -8,7 +8,7 @@ final class LaunchURLTests: XCTestCase {
     func testLaunchRoundTrip() {
         let url = LaunchURL.launch(prefix: prefix, program: program).url
         XCTAssertEqual(url.absoluteString,
-                       "finewine://launch?prefix=11111111-2222-3333-4444-555555555555&program=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
+                       "endfield-finewine://launch?prefix=11111111-2222-3333-4444-555555555555&program=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
         XCTAssertEqual(LaunchURL(url: url), .launch(prefix: prefix, program: program))
     }
 
@@ -22,29 +22,30 @@ final class LaunchURLTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.hasSuffix("&section=configuration"))
         XCTAssertEqual(LaunchURL(url: url), .show(prefix: prefix, section: "configuration"))
         // A section that isn't a plain lowercase word is dropped.
-        let odd = URL(string: "finewine://show?prefix=\(prefix)&section=../Etc")!
+        let odd = URL(string: "endfield-finewine://show?prefix=\(prefix)&section=../Etc")!
         XCTAssertEqual(LaunchURL(url: odd), .show(prefix: prefix, section: nil))
     }
 
     func testParsingIsForgivingAboutCaseAndOrder() {
-        let url = URL(string: "FineWine://LAUNCH?program=\(program.uuidString.lowercased())&prefix=\(prefix.uuidString.lowercased())")!
+        let url = URL(string: "Endfield-FineWine://LAUNCH?program=\(program.uuidString.lowercased())&prefix=\(prefix.uuidString.lowercased())")!
         XCTAssertEqual(LaunchURL(url: url), .launch(prefix: prefix, program: program))
     }
 
     func testRejectsAnythingElse() {
         for text in ["https://launch?prefix=\(prefix)&program=\(program)",
-                     "finewine://launch?prefix=\(prefix)",
-                     "finewine://launch?prefix=nope&program=\(program)",
-                     "finewine://delete?prefix=\(prefix)",
-                     "finewine://launch",
-                     "finewine:"] {
+                     "finewine://launch?prefix=\(prefix)&program=\(program)",
+                     "endfield-finewine://launch?prefix=\(prefix)",
+                     "endfield-finewine://launch?prefix=nope&program=\(program)",
+                     "endfield-finewine://delete?prefix=\(prefix)",
+                     "endfield-finewine://launch",
+                     "endfield-finewine:"] {
             XCTAssertNil(LaunchURL(url: URL(string: text)!), text)
         }
     }
 
     func testFirstDuplicateParameterWins() {
         let other = UUID()
-        let url = URL(string: "finewine://show?prefix=\(prefix)&prefix=\(other)")!
+        let url = URL(string: "endfield-finewine://show?prefix=\(prefix)&prefix=\(other)")!
         XCTAssertEqual(LaunchURL(url: url), .show(prefix: prefix))
     }
 }
@@ -75,7 +76,7 @@ final class ShortcutAppBuilderTests: XCTestCase {
         XCTAssertEqual(info["CFBundleIconFile"] as? String, "AppIcon")
         XCTAssertEqual(info["LSUIElement"] as? Bool, true)
         XCTAssertEqual(info["CFBundleIdentifier"] as? String,
-                       "io.github.stoicswe.FineWine.shortcut." + program.id.uuidString.lowercased())
+                       "local.endfield.FineWine.shortcut." + program.id.uuidString.lowercased())
 
         let launcher = app.appendingPathComponent("Contents/MacOS/launcher")
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: launcher.path))

@@ -4,9 +4,9 @@ import XCTest
 final class PathsTests: XCTestCase {
     func testStandardLocations() {
         let paths = FineWinePaths.standard(environment: [:], home: URL(fileURLWithPath: "/Users/me"))
-        XCTAssertEqual(paths.root.path, "/Users/me/Library/Application Support/FineWine")
-        XCTAssertEqual(paths.shortcuts.path, "/Users/me/Applications/FineWine")
-        XCTAssertEqual(paths.prefixes.path, "/Users/me/Library/Application Support/FineWine/Prefixes")
+        XCTAssertEqual(paths.root.path, "/Users/me/Library/Application Support/EndfieldFineWine")
+        XCTAssertEqual(paths.shortcuts.path, "/Users/me/Applications/EndfieldFineWine")
+        XCTAssertEqual(paths.prefixes.path, "/Users/me/Library/Application Support/EndfieldFineWine/Prefixes")
         XCTAssertEqual(paths.runtimes.lastPathComponent, "Runtimes")
         XCTAssertEqual(paths.logs.lastPathComponent, "Logs")
         XCTAssertEqual(paths.profiles.lastPathComponent, "Profiles")
@@ -20,7 +20,7 @@ final class PathsTests: XCTestCase {
 
     func testRelativeOverrideIsIgnored() {
         let paths = FineWinePaths.standard(environment: ["FINEWINE_HOME": "relative"], home: URL(fileURLWithPath: "/Users/me"))
-        XCTAssertEqual(paths.root.path, "/Users/me/Library/Application Support/FineWine")
+        XCTAssertEqual(paths.root.path, "/Users/me/Library/Application Support/EndfieldFineWine")
     }
 
     func testEnsureDirectoriesCreatesTheTree() throws {

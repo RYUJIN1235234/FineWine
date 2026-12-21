@@ -73,10 +73,11 @@ final class UpdateModel: ObservableObject {
     }
 
     var checksAutomatically: Bool {
-        get { UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true }
+        get { false }
         set {
+            _ = newValue
             objectWillChange.send()
-            UserDefaults.standard.set(newValue, forKey: Self.automaticKey)
+            UserDefaults.standard.set(false, forKey: Self.automaticKey)
             schedule()
         }
     }
@@ -96,64 +97,21 @@ final class UpdateModel: ObservableObject {
 
     // MARK: Checking
 
-    /// Called once when FineWine starts.
+    /// Disabled in hardened offline builds (no-op).
     func start() {
         schedule()
-        guard checksAutomatically else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [self] in
-            if lastChecked.map({ Date().timeIntervalSince($0) >= 15 * 60 }) ?? true {
-                Task { await check(manual: false) }
-            }
-        }
     }
 
     private func schedule() {
         timer?.invalidate()
         timer = nil
-        guard checksAutomatically else { return }
-        let timer = Timer(timeInterval: Self.interval, repeats: true) { _ in
-            Task { @MainActor in await UpdateModel.shared.check(manual: false) }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
-    /// Looks for an update. A check the user asked for (`manual`) also shows an update they
-    /// skipped, opens the window with whatever the answer is, and reports a failure; a check
-    /// FineWine makes by itself only speaks up when there is something new.
+    /// Update checks are disabled in hardened offline builds (no-op).
     func check(manual: Bool) async {
-        guard !isBusy else {
-            if manual { openUpdateWindow() }
-            return
-        }
-        let previous = phase
-        phase = .checking
-        if manual { openUpdateWindow() }
-        do {
-            let releases = try await UpdateChecker.fetchReleases()
-            lastChecked = Date()
-            UserDefaults.standard.set(lastChecked, forKey: Self.lastCheckedKey)
-            let found = UpdateChecker.offer(from: releases, channel: channel, current: current,
-                                            skippedTag: skippedTag, includingSkipped: manual)
-            if let found {
-                let isNews = found != offer || previous != .available
-                offer = found
-                phase = .available
-                if manual || isNews { openUpdateWindow() }
-            } else {
-                // An update found earlier and left for later is still there to be had.
-                let stillThere = offer.map { UpdateChecker.offer(from: releases, channel: channel, current: current,
-                                                                 includingSkipped: true)?.release.tag == $0.release.tag } ?? false
-                if !manual, stillThere, previous == .available {
-                    phase = .available
-                } else {
-                    offer = nil
-                    phase = manual ? .upToDate : .idle
-                }
-            }
-        } catch {
-            phase = manual ? .failed(error.localizedDescription) : previous
-        }
+        _ = manual
+        offer = nil
+        phase = .idle
     }
 
     /// Not this one: FineWine's own checks leave it alone from now on.
@@ -180,96 +138,13 @@ final class UpdateModel: ObservableObject {
         download?.cancel()
     }
 
-    /// Downloads the update, checks it, puts it in place of the running app and starts it.
-    /// Programs still running in a prefix are closed first when `closingPrograms` is set; the
-    /// caller asks the user before passing that.
+    /// Downloading and self-replacing the app is disabled in hardened offline builds (no-op).
     func install(closingPrograms: Bool) async {
-        guard let offer, !isBusy else { return }
-        log = []
-        received = 0
-        expected = offer.asset.size
-        phase = .downloading
-        openUpdateWindow()
-
-        do {
-            guard let installed = installedApp else { throw FineWineError(tr("update.err_not_an_app")) }
-            if installed.path.contains("/AppTranslocation/") { throw FineWineError(tr("update.err_translocated")) }
-
-            let size = ByteCountFormatter.string(fromByteCount: offer.asset.size, countStyle: .file)
-            note(tr("update.log_downloading", offer.asset.name, size))
-            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("FineWine/Updates", isDirectory: true)
-            let zip = caches.appendingPathComponent(offer.asset.name)
-            let download = UpdateDownload(destination: zip, expectedSize: offer.asset.size) { received, expected in
-                Task { @MainActor in
-                    UpdateModel.shared.received = received
-                    UpdateModel.shared.expected = expected
-                }
-            }
-            self.download = download
-            _ = try await download.run(offer.asset.downloadURL)
-            self.download = nil
-            received = expected
-            note(tr("update.log_downloaded"))
-
-            phase = .installing
-            var checksum: String?
-            if let sums = offer.checksums {
-                note(tr("update.log_fetching_checksums"))
-                let text = try await UpdateChecker.fetchText(sums.downloadURL)
-                checksum = UpdateChecker.checksum(for: offer.asset.name, inSums: text)
-            }
-            note(tr("update.log_verifying"))
-            let logger = LogRelay()
-            let unpacked: URL = try await Task.detached(priority: .userInitiated) {
-                try UpdateInstaller.verify(zip: zip, expectedSHA256: checksum) { logger.say($0) }
-                let workspace = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                                            appropriateFor: installed, create: true)
-                return try UpdateInstaller.unpack(zip: zip, into: workspace.appendingPathComponent("unpacked")) { logger.say($0) }
-            }.value
-
-            if AppModel.shared.hasRunningPrograms {
-                guard closingPrograms else { throw FineWineError(tr("update.err_programs_running")) }
-                note(tr("update.log_closing_programs"))
-                await AppModel.shared.closeEverythingForUpdate()
-            }
-
-            // The runtime inside the app that is being replaced stays, as a runtime in the
-            // Runtimes folder, when the new app brings another one: prefixes on it keep it, and
-            // are asked at a program's start whether to move to the new one.
-            let store = AppModel.shared.service.runtimes
-            try await Task.detached(priority: .userInitiated) {
-                // Before anything is replaced: if it cannot be kept, nothing has changed yet.
-                do {
-                    if let kept = try store.keepBuiltInRuntime(ofReplacedApp: installed, newApp: unpacked) {
-                        logger.say(tr("update.log_runtime_kept", kept.name))
-                    }
-                } catch {
-                    throw FineWineError(tr("update.err_runtime_keep", error.localizedDescription))
-                }
-                try UpdateInstaller.replace(installed: installed, with: unpacked) { logger.say($0) }
-            }.value
-            try? FileManager.default.removeItem(at: zip)
-            note(tr("update.log_relaunching"))
-            try UpdateInstaller.relaunch(installed, afterExitOf: ProcessInfo.processInfo.processIdentifier)
-            // long enough for the last lines to be read
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            // Not from here: this code is a job on the main queue, and a quit that waits for an
-            // answer (see applicationShouldTerminate) would wait for another job on that queue,
-            // which cannot start before this one ends. The run loop calls it instead.
-            AppModel.shared.quittingForUpdate = true
-            RunLoop.main.perform(inModes: [.common]) { NSApp.terminate(nil) }
-        } catch {
-            download = nil
-            let cancelled = (error as? URLError)?.code == .cancelled
-            if cancelled {
-                note(tr("update.log_cancelled"))
-                phase = .available
-            } else {
-                note(tr("update.log_failed", error.localizedDescription))
-                phase = .failed(error.localizedDescription)
-            }
-        }
+        _ = closingPrograms
+        download?.cancel()
+        download = nil
+        offer = nil
+        phase = .idle
     }
 
     /// Lets work that is off the main thread add lines to the log.
@@ -469,44 +344,12 @@ struct UpdatesCard: View {
     @ObservedObject private var updates = UpdateModel.shared
     @ObservedObject private var l10n = LanguageManager.shared
 
-    private var status: String {
-        switch updates.phase {
-        case .checking: return l10n.tr("update.checking")
-        case .available: return l10n.tr("update.status_available", updates.offer?.release.name ?? "")
-        case .downloading: return l10n.tr("update.downloading_title")
-        case .installing: return l10n.tr("update.installing_title")
-        case .failed(let message): return message
-        case .upToDate, .idle:
-            if let last = updates.lastChecked {
-                return l10n.tr("update.last_checked", last.formatted(date: .abbreviated, time: .shortened))
-            }
-            return l10n.tr("update.never_checked")
-        }
-    }
-
     var body: some View {
-        Card(title: l10n.tr("update.card"), symbol: "arrow.triangle.2.circlepath", footnote: l10n.tr("update.card_footnote")) {
-            Row(label: l10n.tr("update.channel_label"), detail: l10n.tr("update.channel_detail")) {
-                Picker(l10n.tr("update.channel_label"), selection: Binding(get: { updates.channel }, set: { updates.channel = $0 })) {
-                    Text(l10n.tr("update.channel_release")).tag(UpdateChannel.release)
-                    Text(l10n.tr("update.channel_beta")).tag(UpdateChannel.beta)
-                    Text(l10n.tr("update.channel_nightly")).tag(UpdateChannel.nightly)
-                }
-                .labelsHidden().fixedSize()
-            }
-            Divider()
-            Toggle(isOn: Binding(get: { updates.checksAutomatically }, set: { updates.checksAutomatically = $0 })) {
-                Text(l10n.tr("update.automatic_title"))
-                Text(l10n.tr("update.automatic_desc"))
-            }
-            Divider()
-            Row(label: l10n.tr("update.current_build", updates.current.summary), detail: status) {
-                if updates.phase == .available {
-                    Button(l10n.tr("update.view")) { updates.openUpdateWindow() }.fwProminentButton()
-                }
-                Button(l10n.tr("update.check_now")) { Task { await updates.check(manual: true) } }
-                    .fwButton()
-                    .disabled(updates.isBusy)
+        Card(title: l10n.tr("update.card"), symbol: "lock.shield",
+             footnote: "Automatic update checks, remote runtime downloads, and self-replacement are disabled in this hardened offline build.") {
+            Row(label: l10n.tr("update.current_build", updates.current.summary),
+                detail: "Hardened offline build — automatic updates disabled") {
+                Pill(text: "Offline", symbol: "lock.shield")
             }
         }
     }

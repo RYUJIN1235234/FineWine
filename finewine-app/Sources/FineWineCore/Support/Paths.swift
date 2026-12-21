@@ -26,8 +26,8 @@ public struct FineWinePaths: Equatable, Sendable {
                                  shortcuts: base.appendingPathComponent("Shortcuts", isDirectory: true))
         }
         return FineWinePaths(
-            root: home.appendingPathComponent("Library/Application Support/FineWine", isDirectory: true),
-            shortcuts: home.appendingPathComponent("Applications/FineWine", isDirectory: true))
+            root: home.appendingPathComponent("Library/Application Support/EndfieldFineWine", isDirectory: true),
+            shortcuts: home.appendingPathComponent("Applications/EndfieldFineWine", isDirectory: true))
     }
 
     public var prefixes: URL { root.appendingPathComponent("Prefixes", isDirectory: true) }

@@ -64,10 +64,10 @@ final class PrefixDriveTests: XCTestCase {
         let t7 = try plug("T7", uuid: "A")
         let place = try store.drives.use(t7)
         XCTAssertEqual(place, .drive("A"))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: t7.root.appendingPathComponent("FineWine/.finewine-drive.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: t7.root.appendingPathComponent("EndfieldFineWine/.finewine-drive.json").path))
         let prefix = try store.create(name: "Game", runtimeID: nil, place: place)
         XCTAssertEqual(prefix.directory.deletingLastPathComponent().path,
-                       t7.root.appendingPathComponent("FineWine/Prefixes").path)
+                       t7.root.appendingPathComponent("EndfieldFineWine/Prefixes").path)
         XCTAssertEqual(store.list().map(\.place), [.drive("A")])
         // and on This Mac, as before
         let local = try store.create(name: "Local", runtimeID: nil)
@@ -160,7 +160,7 @@ final class SystemVolumeTests: XCTestCase {
         XCTAssertNotNil(volume.uuid)
         XCTAssertFalse(volume.isInternal)
         XCTAssertNotNil(volume.availableBytes)
-        XCTAssertEqual(volumes.volume(containing: volume.root.appendingPathComponent("FineWine/Prefixes/x"))?.uuid, volume.uuid,
+        XCTAssertEqual(volumes.volume(containing: volume.root.appendingPathComponent("EndfieldFineWine/Prefixes/x"))?.uuid, volume.uuid,
                        "a folder that doesn't exist yet is placed on its drive")
         let startup = try XCTUnwrap(volumes.mounted().first { $0.root.path == "/" })
         XCTAssertTrue(startup.isInternal)
@@ -191,7 +191,7 @@ final class RealDriveCycleTests: XCTestCase {
             let prefix = try service.createPrefix(name: "On The Drive", runtime: runtime,
                                                   place: service.prefixes.drives.defaultPlace)
             XCTAssertEqual(prefix.place, place)
-            XCTAssertTrue(prefix.directory.path.hasPrefix(volume.root.path + "/FineWine/Prefixes/"), prefix.directory.path)
+            XCTAssertTrue(prefix.directory.path.hasPrefix(volume.root.path + "/EndfieldFineWine/Prefixes/"), prefix.directory.path)
             XCTAssertTrue(prefix.isInitialized)
             service.prefixes.refreshDrives()
             print("created \(prefix.directory.path)")

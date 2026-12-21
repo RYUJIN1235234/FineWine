@@ -403,7 +403,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="finewine-app/build/FineWine.app"
+          APP="finewine-app/build/EndfieldFineWine.app"
           RT="$APP/Contents/Resources/Runtime"
           fail(){ echo "::error::$*"; exit 1; }
           if [ "$TARGET" = runtime ]; then
@@ -524,7 +524,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RT="$PWD/finewine-app/build/FineWine.app/Contents/Resources/Runtime"
+          RT="$PWD/finewine-app/build/EndfieldFineWine.app/Contents/Resources/Runtime"
           [ "$TARGET" != runtime ] || RT="$PWD/build/finewine-runtime"
           export WINEPREFIX="$RUNNER_TEMP/finewine-smoke" WINEDEBUG=-all
           export WINEDLLOVERRIDES="winedbg.exe=d;winemenubuilder.exe=d;mscoree=d;mshtml=d"
@@ -548,7 +548,7 @@ jobs:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
-        run: ./finewine-app/scripts/notarize-app.sh finewine-app/build/FineWine.app
+        run: ./finewine-app/scripts/notarize-app.sh finewine-app/build/EndfieldFineWine.app
 
       - name: Say how the app is signed
         if: env.TARGET != 'runtime'
@@ -570,21 +570,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' finewine-app/build/FineWine.app/Contents/Info.plist)"
+          VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' finewine-app/build/EndfieldFineWine.app/Contents/Info.plist)"
           # The version that was asked for is the one the app must report.
           if [ -n "$WANTED_VERSION" ] && [ "$VER" != "$WANTED_VERSION" ]; then
-            echo "::error::FineWine.app reports version '$VER', not '$WANTED_VERSION'"; exit 1
+            echo "::error::EndfieldFineWine.app reports version '$VER', not '$WANTED_VERSION'"; exit 1
           fi
           echo "APP_VER=$VER" >> "$GITHUB_ENV"
           # ditto keeps the code signature and the symbolic links inside the bundle intact
-          ditto -c -k --keepParent finewine-app/build/FineWine.app "dist/FineWine-$VER-$SHORT_SHA.zip"
+          ditto -c -k --keepParent finewine-app/build/EndfieldFineWine.app "dist/EndfieldFineWine-$VER-$SHORT_SHA.zip"
           ls -lh dist
 
       - uses: actions/upload-artifact@v4
         if: env.TARGET != 'runtime'
         with:
           name: finewine-app
-          path: dist/FineWine-${{ env.APP_VER }}-${{ env.SHORT_SHA }}.zip
+          path: dist/EndfieldFineWine-${{ env.APP_VER }}-${{ env.SHORT_SHA }}.zip
           retention-days: 14
           if-no-files-found: error
           compression-level: 0 # it is a zip already
@@ -600,7 +600,7 @@ jobs:
           [ -f "build/$id.tar.xz" ] || { echo "::error::no runtime archive build/$id.tar.xz"; exit 1; }
           if [ "$TARGET" != runtime ]; then
             # The archive and the app's built-in runtime must be the same runtime.
-            inapp="$(python3 -c 'import json; print(json.load(open("finewine-app/build/FineWine.app/Contents/Resources/Runtime/runtime.json"))["id"])')"
+            inapp="$(python3 -c 'import json; print(json.load(open("finewine-app/build/EndfieldFineWine.app/Contents/Resources/Runtime/runtime.json"))["id"])')"
             [ "$inapp" = "$id" ] || { echo "::error::the app has runtime $inapp, the archive $id"; exit 1; }
           fi
           mkdir -p dist-runtime

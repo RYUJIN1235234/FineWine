@@ -123,23 +123,33 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNil(UpdateChecker.checksum(for: "missing.zip", inSums: sums))
     }
 
-    /// Asks GitHub for real. Only with FINEWINE_LIVE_UPDATE_TEST=1: tests do not go on line
-    /// otherwise.
-    func testLiveFeedIsReadable() async throws {
-        guard ProcessInfo.processInfo.environment["FINEWINE_LIVE_UPDATE_TEST"] == "1" else {
-            throw XCTSkip("set FINEWINE_LIVE_UPDATE_TEST=1 to ask GitHub")
+    /// In hardened offline builds, live GitHub update fetches must always fail closed.
+    func testLiveFeedIsDisabledInHardenedBuild() async {
+        do {
+            _ = try await UpdateChecker.fetchReleases()
+            XCTFail("UpdateChecker.fetchReleases() must be disabled in hardened builds")
+        } catch let error as FineWineError {
+            XCTAssertEqual(error.message, UpdateChecker.hardenedBuildDisabledMessage)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
         }
-        let releases = try await UpdateChecker.fetchReleases()
-        XCTAssertFalse(releases.isEmpty)
-        let old = BuildIdentity(version: "0", commit: "", builtAt: .distantPast, channel: "beta")
-        for channel in UpdateChannel.allCases {
-            let offer = UpdateChecker.offer(from: releases, channel: channel, current: old)
-            print("live \(channel.rawValue): \(offer?.release.tag ?? "nothing") \(offer?.asset.name ?? "") \(offer?.asset.size ?? 0)")
+        do {
+            _ = try await UpdateChecker.fetchText(URL(string: "https://example.invalid/SHA256SUMS.txt")!)
+            XCTFail("UpdateChecker.fetchText() must be disabled in hardened builds")
+        } catch let error as FineWineError {
+            XCTAssertEqual(error.message, UpdateChecker.hardenedBuildDisabledMessage)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
         }
-        if let offer = UpdateChecker.offer(from: releases, channel: .nightly, current: old), let sums = offer.checksums {
-            let text = try await UpdateChecker.fetchText(sums.downloadURL)
-            XCTAssertNotNil(UpdateChecker.checksum(for: offer.asset.name, inSums: text))
-            print("live notes blocks: \(MarkdownBlocks.parse(offer.release.notes).count)")
+        let dl = UpdateDownload(destination: FileManager.default.temporaryDirectory.appendingPathComponent("unused.zip"),
+                                expectedSize: 1) { _, _ in }
+        do {
+            _ = try await dl.run(URL(string: "https://example.invalid/app.zip")!)
+            XCTFail("UpdateDownload.run() must be disabled in hardened builds")
+        } catch let error as FineWineError {
+            XCTAssertEqual(error.message, UpdateChecker.hardenedBuildDisabledMessage)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
         }
     }
 
@@ -181,34 +191,32 @@ final class AppUpdateTests: XCTestCase {
         (NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any])?["CFBundleShortVersionString"] as? String
     }
 
-    func testAnUpdateIsVerifiedUnpackedAndPutInPlace() throws {
+    func testChecksumIsFailClosedAndSelfReplacementIsDisabled() throws {
         let fm = FileManager.default
         let home = fm.temporaryDirectory.appendingPathComponent("fw-update-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: home) }
-        let installed = home.appendingPathComponent("Applications/FineWine.app")
+        let installed = home.appendingPathComponent("Applications/EndfieldFineWine.app")
         try makeApp(at: installed, version: "1.0")
-        let staging = home.appendingPathComponent("staging/FineWine.app")
+        let staging = home.appendingPathComponent("staging/EndfieldFineWine.app")
         try makeApp(at: staging, version: "2.0")
         let archive = home.appendingPathComponent("FineWine-2.0-01234567.zip")
         try zip(staging, to: archive)
 
+        XCTAssertEqual(UpdateInstaller.bundleIdentifier, "local.endfield.FineWine")
+
         var log: [String] = []
         let sum = try UpdateInstaller.sha256(of: archive)
         XCTAssertEqual(sum.count, 64)
-        // the right checksum passes, a wrong one stops the installation, none is said so
+        // Right checksum passes; wrong or missing checksum fails closed.
         XCTAssertNoThrow(try UpdateInstaller.verify(zip: archive, expectedSHA256: sum.uppercased()) { log.append($0) })
         XCTAssertThrowsError(try UpdateInstaller.verify(zip: archive, expectedSHA256: String(repeating: "0", count: 64)) { log.append($0) })
-        XCTAssertNoThrow(try UpdateInstaller.verify(zip: archive, expectedSHA256: nil) { log.append($0) })
+        XCTAssertThrowsError(try UpdateInstaller.verify(zip: archive, expectedSHA256: nil) { log.append($0) })
 
-        let unpacked = try UpdateInstaller.unpack(zip: archive, into: home.appendingPathComponent("work")) { log.append($0) }
-        XCTAssertEqual(version(of: unpacked), "2.0")
-        try UpdateInstaller.replace(installed: installed, with: unpacked) { log.append($0) }
-        XCTAssertEqual(version(of: installed), "2.0")
-        XCTAssertFalse(fm.fileExists(atPath: unpacked.path))
-        // nothing of the previous version is left beside the app
-        let beside = try fm.contentsOfDirectory(atPath: installed.deletingLastPathComponent().path)
-        XCTAssertEqual(beside, ["FineWine.app"])
-        XCTAssertFalse(log.isEmpty)
+        // Unpack, self-replace, and relaunch are completely blocked.
+        XCTAssertThrowsError(try UpdateInstaller.unpack(zip: archive, into: home.appendingPathComponent("work")) { log.append($0) })
+        XCTAssertThrowsError(try UpdateInstaller.replace(installed: installed, with: staging) { log.append($0) })
+        XCTAssertThrowsError(try UpdateInstaller.relaunch(installed, afterExitOf: ProcessInfo.processInfo.processIdentifier))
+        XCTAssertEqual(version(of: installed), "1.0", "installed app must remain untouched")
     }
 
     func testADownloadThatIsNotFineWineOrIsDamagedIsRefused() throws {
